@@ -10,7 +10,8 @@ import java.io.IOException;
 
 public class App extends Application {
     private static Scene scene;
-
+//setting up the first frontend screen and
+//  preparing backend integration.
     @Override
     public void start(Stage stage) throws IOException {
         scene = new Scene(loadFXML("login"), 400, 350);

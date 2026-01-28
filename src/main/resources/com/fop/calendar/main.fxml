@@ -8,7 +8,9 @@
 <HBox xmlns="http://javafx.com/javafx/8.0.171" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.fop.calendar.gui.MainController" stylesheets="@styles.css">
    
    <!-- Left Sidebar -->
-   <VBox styleClass="sidebar" spacing="20">
+   <ScrollPane styleClass="sidebar-scroll" fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED">
+      <content>
+         <VBox styleClass="sidebar" spacing="15">
       <HBox alignment="CENTER_LEFT" spacing="10">
          <Label text="📅" style="-fx-font-size: 20pt; -fx-text-fill: #FFEB3B;" />
          <Label text="My Calendar" styleClass="sidebar-title" style="-fx-text-fill: #FFEB3B; -fx-font-weight: bold;" />
@@ -68,7 +70,9 @@
       <Button text="+ Add Event" styleClass="add-event-button" fx:id="sidebarCreateEventButton" />
       
       <Button text="Logout" styleClass="button danger" fx:id="logoutButton" />
-   </VBox>
+         </VBox>
+      </content>
+   </ScrollPane>
    
    <!-- Main Content Area -->
    <VBox styleClass="main-content" spacing="15" HBox.hgrow="ALWAYS">

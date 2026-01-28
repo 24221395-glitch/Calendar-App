@@ -8,9 +8,32 @@
 /* Sidebar Styling */
 .sidebar {
     -fx-background-color: #000000;
-    -fx-padding: 20;
+    -fx-padding: 15;
     -fx-spacing: 15;
-    -fx-pref-width: 220;
+    -fx-pref-width: 260;
+    -fx-min-width: 260;
+}
+
+/* Whole sidebar scrolling container */
+.sidebar-scroll {
+    -fx-background-color: #000000;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+    -fx-pref-width: 260;
+    -fx-min-width: 260;
+}
+
+.sidebar-scroll .viewport {
+    -fx-background-color: #000000;
+}
+
+.sidebar-scroll .scroll-bar:vertical {
+    -fx-background-color: #3D3D3D;
+}
+
+.sidebar-scroll .scroll-bar:vertical .thumb {
+    -fx-background-color: #555555;
+    -fx-background-radius: 5;
 }
 
 .sidebar-title {
@@ -49,7 +72,7 @@
 }
 
 .sidebar .button {
-    -fx-pref-width: 180;
+    -fx-pref-width: 220;
     -fx-alignment: CENTER_LEFT;
     -fx-padding: 12 15;
     -fx-text-fill: #FFEB3B;
@@ -109,9 +132,9 @@
 }
 
 .content-header {
-    -fx-font-size: 72pt;
+    -fx-font-size: 28pt;
     -fx-font-weight: bold;
-    -fx-text-fill: #000000;
+    -fx-text-fill: #E0E0E0;
     -fx-padding: 0 0 20 0;
 }
 
@@ -168,11 +191,11 @@
 /* Calendar Grid */
 .calendar-grid {
     -fx-background-color: #000000;
-    -fx-padding: 15;
+    -fx-padding: 10;
     -fx-background-radius: 10;
     -fx-alignment: TOP_LEFT;
-    -fx-hgap: 15;
-    -fx-vgap: 10;
+    -fx-hgap: 8;
+    -fx-vgap: 8;
     -fx-hgrow: ALWAYS;
     -fx-vgrow: ALWAYS;
 }
@@ -184,15 +207,19 @@
     -fx-padding: 5;
 }
 
+.calendar-header-day.weekend-header {
+    -fx-text-fill: #FF4444;
+}
+
 .calendar-day {
     -fx-background-color: #3D3D3D;
     -fx-background-radius: 6;
     -fx-border-radius: 6;
     -fx-padding: 12;
-    -fx-min-width: 150;
-    -fx-min-height: 100;
-    -fx-pref-width: 150;
-    -fx-pref-height: 100;
+    -fx-min-width: 80;
+    -fx-min-height: 70;
+    -fx-pref-width: 95;
+    -fx-pref-height: 80;
     -fx-hgrow: ALWAYS;
     -fx-cursor: hand;
 }
@@ -306,12 +333,39 @@
 }
 
 .calendar-section-title {
-    -fx-font-size: 60pt;
+    -fx-font-size: 24pt;
     -fx-font-weight: bold;
     -fx-text-fill: #FFC107;
     -fx-background-color: transparent;
     -fx-padding: 0 0 10 0;
     -fx-alignment: CENTER;
+}
+
+/* Notifications Section in Sidebar */
+.notifications-section-sidebar {
+    -fx-background-color: #000000;
+    -fx-padding: 15;
+    -fx-background-radius: 10;
+    -fx-min-height: 170;
+}
+
+.notifications-title {
+    -fx-font-size: 16pt;
+    -fx-font-weight: bold;
+    -fx-text-fill: #FFFFFF;
+    -fx-background-color: transparent;
+    -fx-padding: 0 0 10 0;
+    -fx-alignment: CENTER;
+}
+
+.notifications-scroll {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-pref-height: 140;
+}
+
+.notifications-scroll .viewport {
+    -fx-background-color: transparent;
 }
 
 .upcoming-events-title {
@@ -449,10 +503,23 @@
 }
 
 /* Event Form - Black text for better visibility */
+.event-form,
+.event-form .viewport {
+    -fx-background-color: #1E1E1E;
+}
+
 .event-form .text-field,
-.event-form .text-area,
-.event-form .combo-box {
+.event-form .combo-box,
+.event-form .text-area {
+    -fx-text-fill: #FFFFFF;
+    -fx-prompt-text-fill: #A0A0A0;
+}
+
+/* Description is intentionally styled differently (as requested) */
+.event-form #descriptionField {
     -fx-text-fill: #000000;
+    -fx-prompt-text-fill: #808080;
+    -fx-control-inner-background: #FFFFFF;
 }
 
 .text-field:focused, .password-field:focused, .text-area:focused, .combo-box:focused {

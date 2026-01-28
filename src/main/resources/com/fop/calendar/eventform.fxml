@@ -4,13 +4,15 @@
 <?import javafx.scene.layout.*?>
 <?import javafx.geometry.Insets?>
 
-<VBox spacing="15" xmlns="http://javafx.com/javafx/8.0.171" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.fop.calendar.gui.EventFormController" style="-fx-background-color: #1E1E1E;" styleClass="event-form" stylesheets="@styles.css">
-   <padding>
-      <Insets bottom="25.0" left="25.0" right="25.0" top="25.0" />
-   </padding>
-   
-   <children>
-      <Label text="Event Details" styleClass="form-title" />
+<ScrollPane fitToWidth="true" vbarPolicy="AS_NEEDED" hbarPolicy="NEVER" xmlns="http://javafx.com/javafx/8.0.171" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.fop.calendar.gui.EventFormController" style="-fx-background-color: #1E1E1E;" styleClass="event-form" stylesheets="@styles.css">
+   <content>
+      <VBox spacing="15" style="-fx-background-color: #1E1E1E;">
+         <padding>
+            <Insets bottom="25.0" left="25.0" right="25.0" top="25.0" />
+         </padding>
+         
+         <children>
+            <Label text="Event Details" styleClass="form-title" />
 
       <VBox spacing="8">
          <Label text="Title:" />
@@ -80,9 +82,11 @@
          </VBox>
       </HBox>
 
-      <HBox spacing="10" alignment="CENTER_RIGHT">
-         <Button fx:id="saveButton" text="Save Event" styleClass="button primary" defaultButton="true" />
-         <Button fx:id="cancelButton" text="Cancel" styleClass="button" cancelButton="true" />
-      </HBox>
-   </children>
-</VBox>
+            <HBox spacing="10" alignment="CENTER_RIGHT">
+               <Button fx:id="saveButton" text="Save Event" styleClass="button primary" defaultButton="true" />
+               <Button fx:id="cancelButton" text="Cancel" styleClass="button" cancelButton="true" />
+            </HBox>
+         </children>
+      </VBox>
+   </content>
+</ScrollPane>

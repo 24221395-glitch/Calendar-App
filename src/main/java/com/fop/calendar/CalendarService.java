@@ -347,6 +347,16 @@ public class CalendarService {
             .sorted(Comparator.comparing(Event::getStartDateTime)).collect(Collectors.toList());
     }
 
+    public List<Event> getUpcomingEvents(int hours) {
+        if (hours <= 0) return Collections.emptyList();
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime threshold = now.plusHours(hours);
+        return getAllEvents().stream()
+            .filter(e -> e.getStartDateTime().isAfter(now) && e.getStartDateTime().isBefore(threshold))
+            .sorted(Comparator.comparing(Event::getStartDateTime))
+            .collect(Collectors.toList());
+    }
+
     public List<Event> checkIndividualReminders() {
         LocalDateTime now = LocalDateTime.now();
         List<Event> dueReminders = new ArrayList<>();
@@ -361,10 +371,9 @@ public class CalendarService {
                     if (reminderMinutes <= 0) continue;
 
                     LocalDateTime reminderTime = event.getStartDateTime().minusMinutes(reminderMinutes);
-                    long secondsUntilReminder = java.time.Duration.between(now, reminderTime).getSeconds();
-
-                    if ((secondsUntilReminder <= 15 && secondsUntilReminder >= 0) ||
-                        (secondsUntilReminder < 0 && secondsUntilReminder >= -120)) {
+                    // Treat a reminder as "due" for the entire window: reminderTime .. eventStart.
+                    // This prevents missing notifications if the app wasn't open during a narrow polling window.
+                    if (!now.isBefore(reminderTime) && now.isBefore(event.getStartDateTime())) {
                         dueReminders.add(event);
                     }
                 } catch (NumberFormatException e) {}

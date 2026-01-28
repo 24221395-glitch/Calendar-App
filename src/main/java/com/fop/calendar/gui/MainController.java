@@ -17,7 +17,6 @@ import javafx.scene.layout.VBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.Priority;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.Cursor;
 import javafx.scene.paint.Color;
 import javafx.scene.effect.Glow;
@@ -30,7 +29,10 @@ import javafx.stage.Stage;
 import javafx.stage.Modality;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.event.EventHandler;
 import javafx.util.Duration;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import com.fop.calendar.model.AdditionalFields;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -41,41 +43,42 @@ import java.util.Optional;
 import java.util.Set;
 
 public class MainController {
-    private CalendarService calendarService;
-    private UserManager userManager;
-    private LocalDate currentMonth;
-    private LocalDate selectedDate;
-    private VBox selectedDayBox;
-    private List<Event> currentDateEvents;
-    private Set<Integer> shownReminders;
-    private Timeline reminderTimeline;
+    private CalendarService calendarService; // Backend service for loading/saving/searching events
+    private UserManager userManager; // Tracks the currently logged-in user
+    private LocalDate currentMonth; // Month currently displayed in the calendar grid
+    private LocalDate selectedDate; // Currently selected date in the calendar UI
+    private VBox selectedDayBox; // UI node representing the selected day cell (for styling)
+    private List<Event> currentDateEvents; // Cached events for the currently focused date
+    private Set<Integer> shownReminders; // Prevents showing the same reminder popup repeatedly
+    private Timeline reminderTimeline; // Periodic timer for checking reminders
+    private EventHandler<KeyEvent> monthNavigationKeyHandler; // Scene-level key handler for month navigation
     
-    @FXML private Label monthYearLabel;
-    @FXML private GridPane calendarGrid;
+    @FXML private Label monthYearLabel; // Displays the current month/year heading
+    @FXML private GridPane calendarGrid; // Calendar day grid (headers + day cells)
     @FXML private ListView<String> eventListView; // No longer in FXML, kept for compatibility
-    @FXML private Button prevMonthButton, nextMonthButton, sidebarCreateEventButton;
-    @FXML private Button dateSearchButton, rangeSearchButton, searchButton, statisticsButton, logoutButton;
-    @FXML private VBox upcomingEventsContainer;
-    @FXML private VBox notificationsContainer;
+    @FXML private Button prevMonthButton, nextMonthButton, sidebarCreateEventButton; // Calendar navigation + quick-create
+    @FXML private Button dateSearchButton, rangeSearchButton, searchButton, statisticsButton, logoutButton; // Sidebar actions
+    @FXML private VBox upcomingEventsContainer; // Sidebar list of upcoming events (next 7 days)
+    @FXML private VBox notificationsContainer; // Sidebar notifications (due reminders + soon events)
 
     public MainController() {
-        this.currentMonth = LocalDate.now();
-        this.shownReminders = new HashSet<>();
+        this.currentMonth = LocalDate.now(); // Default to the current month on load
+        this.shownReminders = new HashSet<>(); // Start with no reminders shown
     }
     
     public void setUserManager(UserManager userManager) {
-        this.userManager = userManager;
+        this.userManager = userManager; // Injected after login so we can load the right user's calendar
         try {
             if (userManager != null && userManager.isLoggedIn()) {
-                String userId = userManager.getCurrentUser().getUserId();
-                this.calendarService = new CalendarService(userId);
+                String userId = userManager.getCurrentUser().getUserId(); // User-specific data folder key
+                this.calendarService = new CalendarService(userId); // Load calendar scoped to this user
             } else {
-                this.calendarService = new CalendarService();
+                this.calendarService = new CalendarService(); // Fallback (no user context)
             }
-            updateCalendarView();
-            updateUpcomingEvents();
-            updateNotifications();
-            startReminderTimer();
+            updateCalendarView(); // Render the month grid
+            updateUpcomingEvents(); // Populate upcoming events sidebar
+            updateNotifications(); // Populate notifications sidebar
+            startReminderTimer(); // Start background reminder polling
         } catch (Exception e) {
             e.printStackTrace();
             System.err.println("Error initializing CalendarService: " + e.getMessage());
@@ -91,10 +94,10 @@ public class MainController {
             if (prevMonthButton != null) {
                 prevMonthButton.setOnAction(e -> {
                     if (calendarService != null) {
-                        currentMonth = currentMonth.minusMonths(1);
-                        clearSelectionIfNeeded();
-                        updateCalendarView();
-                        updateUpcomingEvents();
+                        currentMonth = currentMonth.minusMonths(1); // Move to previous month
+                        clearSelectionIfNeeded(); // Clear selection if it no longer belongs to this month
+                        updateCalendarView(); // Rebuild the calendar grid
+                        updateUpcomingEvents(); // Keep upcoming panel in sync
                     }
                 });
             }
@@ -107,10 +110,10 @@ public class MainController {
             if (nextMonthButton != null) {
                 nextMonthButton.setOnAction(e -> {
                     if (calendarService != null) {
-                        currentMonth = currentMonth.plusMonths(1);
-                        clearSelectionIfNeeded();
-                        updateCalendarView();
-                        updateUpcomingEvents();
+                        currentMonth = currentMonth.plusMonths(1); // Move to next month
+                        clearSelectionIfNeeded(); // Clear selection if it no longer belongs to this month
+                        updateCalendarView(); // Rebuild the calendar grid
+                        updateUpcomingEvents(); // Keep upcoming panel in sync
                     }
                 });
             }
@@ -123,7 +126,7 @@ public class MainController {
             if (sidebarCreateEventButton != null) {
                 sidebarCreateEventButton.setOnAction(e -> {
                     if (selectedDate != null) {
-                        openEventFormWithDate(selectedDate);
+                        openEventFormWithDate(selectedDate); // Pre-fill the form with the selected date
                     } else {
                         showAlert(Alert.AlertType.WARNING, "No Date Selected", "Please select a date first",
                             "Click on a date in the calendar to select it, then click 'Add Event'.");
@@ -145,28 +148,66 @@ public class MainController {
             System.err.println("Error setting up other buttons: " + e.getMessage());
             e.printStackTrace();
         }
+
+        setupMonthNavigationShortcuts(); // Enable LEFT/RIGHT arrow month switching
+    }
+
+    private void setupMonthNavigationShortcuts() {
+        if (calendarGrid == null) return;
+
+        if (monthNavigationKeyHandler == null) {
+            monthNavigationKeyHandler = event -> {
+                if (calendarService == null) return;
+                if (event.isAltDown() || event.isControlDown() || event.isMetaDown()) return;
+                if (event.getTarget() instanceof TextInputControl) return; // Don't hijack cursor movement while typing
+
+                if (event.getCode() == KeyCode.LEFT) {
+                    currentMonth = currentMonth.minusMonths(1);
+                    clearSelectionIfNeeded();
+                    updateCalendarView();
+                    updateUpcomingEvents();
+                    event.consume();
+                } else if (event.getCode() == KeyCode.RIGHT) {
+                    currentMonth = currentMonth.plusMonths(1);
+                    clearSelectionIfNeeded();
+                    updateCalendarView();
+                    updateUpcomingEvents();
+                    event.consume();
+                }
+            };
+        }
+
+        calendarGrid.sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (oldScene != null) {
+                oldScene.removeEventFilter(KeyEvent.KEY_PRESSED, monthNavigationKeyHandler);
+            }
+            if (newScene != null) {
+                newScene.addEventFilter(KeyEvent.KEY_PRESSED, monthNavigationKeyHandler);
+            }
+        });
     }
 
     private void clearSelectionIfNeeded() {
         if (selectedDate != null && (selectedDate.getMonthValue() != currentMonth.getMonthValue() ||
             selectedDate.getYear() != currentMonth.getYear())) {
-            selectedDate = null;
-            selectedDayBox = null;
+            selectedDate = null; // Selected date is outside the newly displayed month
+            selectedDayBox = null; // Drop the reference to the previously selected cell
         }
     }
 
     private void updateCalendarView() {
         if (calendarService == null || monthYearLabel == null || calendarGrid == null) return;
         
-        monthYearLabel.setText(currentMonth.getMonth().toString().toUpperCase() + " " + currentMonth.getYear());
-        calendarGrid.getChildren().clear();
-        calendarGrid.getColumnConstraints().clear();
+        monthYearLabel.setText(currentMonth.getMonth().toString().toUpperCase() + " " + currentMonth.getYear()); // Header text
+        calendarGrid.getChildren().clear(); // Clear previous month cells
+        calendarGrid.getColumnConstraints().clear(); // Reset sizing rules before rebuilding
         
-        // Set column constraints to allow expansion
+        // Set column constraints to allow responsive layout
         for (int i = 0; i < 7; i++) {
             ColumnConstraints colConstraints = new ColumnConstraints();
-            colConstraints.setHgrow(javafx.scene.layout.Priority.ALWAYS);
-            colConstraints.setMinWidth(150);
+            colConstraints.setHgrow(javafx.scene.layout.Priority.ALWAYS); // Each day column expands evenly
+            colConstraints.setPercentWidth(100.0 / 7.0); // 7 equal-width columns
+            colConstraints.setMinWidth(80); // Prevent columns from becoming too small
             calendarGrid.getColumnConstraints().add(colConstraints);
         }
         
@@ -174,19 +215,20 @@ public class MainController {
         for (int i = 0; i < 7; i++) {
             Label header = new Label(dayNames[i]);
             header.getStyleClass().add("calendar-header-day");
+            if (i == 0 || i == 6) header.getStyleClass().add("weekend-header"); // Only header text for Sun/Sat is red
             calendarGrid.add(header, i, 0);
         }
         
         LocalDate firstDay = currentMonth.withDayOfMonth(1);
-        int startOffset = firstDay.getDayOfWeek().getValue() % 7;
-        int daysInMonth = firstDay.lengthOfMonth();
-        int row = 1, col = startOffset;
+        int startOffset = firstDay.getDayOfWeek().getValue() % 7; // Map Monday=1..Sunday=7 into Sunday=0..Saturday=6
+        int daysInMonth = firstDay.lengthOfMonth(); // How many day cells to render
+        int row = 1, col = startOffset; // Row 0 reserved for weekday headers
         
         for (int day = 1; day <= daysInMonth; day++) {
             LocalDate date = LocalDate.of(currentMonth.getYear(), currentMonth.getMonthValue(), day);
-            List<Event> dayEvents = calendarService.searchByDate(date);
-            boolean hasEvents = !dayEvents.isEmpty();
-            boolean isToday = date.equals(LocalDate.now());
+            List<Event> dayEvents = calendarService.searchByDate(date); // Load events for this day (to decorate cell)
+            boolean hasEvents = !dayEvents.isEmpty(); // Used for styling + click behavior
+            boolean isToday = date.equals(LocalDate.now()); // Used to highlight today's date
             
             VBox dayBox = new VBox();
             dayBox.getStyleClass().add("calendar-day");
@@ -203,18 +245,21 @@ public class MainController {
             }
             
             dayBox.getChildren().add(dayLabel);
-            dayBox.setMinSize(150, 100);
+            dayBox.setMinSize(80, 70);
+            dayBox.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
             
             if (selectedDate != null && date.equals(selectedDate) && !hasEvents) {
                 dayBox.getStyleClass().add("selected");
                 dayLabel.getStyleClass().add("selected");
-                selectedDayBox = dayBox;
+                selectedDayBox = dayBox; // Track selected cell so we can remove style later
             }
             
             final LocalDate clickDate = date;
-            dayBox.setOnMouseClicked(e -> selectDate(clickDate, dayBox));
+            dayBox.setOnMouseClicked(e -> selectDate(clickDate, dayBox)); // Single-click selects date or opens events dialog
+            GridPane.setHgrow(dayBox, javafx.scene.layout.Priority.ALWAYS);
+            GridPane.setVgrow(dayBox, javafx.scene.layout.Priority.ALWAYS);
             calendarGrid.add(dayBox, col, row);
-            
+            //Backend implementation of searchByDate(LocalDate date)
             col++;
             if (col > 6) {
                 col = 0;
@@ -224,20 +269,20 @@ public class MainController {
         
         if (selectedDate != null && selectedDate.getMonthValue() == currentMonth.getMonthValue() &&
             selectedDate.getYear() == currentMonth.getYear()) {
-            updateEventList(selectedDate);
+            updateEventList(selectedDate); // Keep cached list aligned with current selection
         } else {
-            updateEventList(currentMonth.withDayOfMonth(1));
+            updateEventList(currentMonth.withDayOfMonth(1)); // Default cache to first day of the month
         }
     }
 
     private void selectDate(LocalDate date, VBox dayBox) {
         if (calendarService == null) return;
         List<Event> dateEvents = calendarService.searchByDate(date);
-        boolean hasEvents = !dateEvents.isEmpty();
+        boolean hasEvents = !dateEvents.isEmpty(); // If there are events, we show the list dialog instead of selecting
         
         if (hasEvents) {
-            selectedDate = date;
-            showEventsForDateDialog(date, dateEvents);
+            selectedDate = date; // Treat this date as selected for downstream actions
+            showEventsForDateDialog(date, dateEvents); // Show events with Edit/Delete actions
             return;
         }
         
@@ -250,7 +295,7 @@ public class MainController {
         }
         
         selectedDate = date;
-        selectedDayBox = dayBox;
+        selectedDayBox = dayBox; // Remember selected node for style cleanup
         
         dayBox.getStyleClass().add("selected");
         if (dayBox.getChildren().size() > 0) {
@@ -258,7 +303,7 @@ public class MainController {
             label.getStyleClass().add("selected");
         }
         
-        updateEventList(date);
+        updateEventList(date); // Refresh cached list for the selected date
     }
     
     private void setupEventListContextMenu() {
@@ -283,37 +328,37 @@ public class MainController {
     
     private void updateEventList(LocalDate date) {
         if (calendarService == null) return;
-        currentDateEvents = calendarService.searchByDate(date);
+        currentDateEvents = calendarService.searchByDate(date); // Cache events for context menus / future UI hooks
         // eventListView removed from UI, but keep currentDateEvents for context menu if needed
     }
     
     private void openEventFormWithDate(LocalDate date) {
-        openEventForm(null, date != null ? date : (selectedDate != null ? selectedDate : LocalDate.now()));
+        openEventForm(null, date != null ? date : (selectedDate != null ? selectedDate : LocalDate.now())); // Choose best preselected date
     }
 
     private void startReminderTimer() {
         if (reminderTimeline != null) {
-            reminderTimeline.stop();
+            reminderTimeline.stop(); // Avoid multiple timers running concurrently
         }
         
-        reminderTimeline = new Timeline(new KeyFrame(Duration.seconds(10), e -> checkAndShowReminders()));
-        reminderTimeline.setCycleCount(Timeline.INDEFINITE);
-        reminderTimeline.play();
+        reminderTimeline = new Timeline(new KeyFrame(Duration.seconds(10), e -> checkAndShowReminders())); // Poll reminders every 10s
+        reminderTimeline.setCycleCount(Timeline.INDEFINITE); // Run continuously while on main screen
+        reminderTimeline.play(); // Start polling
         
-        checkAndShowReminders();
+        checkAndShowReminders(); // Also run immediately once on startup
     }
     
     private void checkAndShowReminders() {
         if (calendarService == null) return;
         
-        List<Event> dueReminders = calendarService.checkIndividualReminders();
+        List<Event> dueReminders = calendarService.checkIndividualReminders(); // Events whose reminder time is due
         
         for (Event event : dueReminders) {
             if (!shownReminders.contains(event.getEventId())) {
-                shownReminders.add(event.getEventId());
+                shownReminders.add(event.getEventId()); // Mark as shown so we don't spam popups
                 javafx.application.Platform.runLater(() -> {
-                    showReminderPopup(event);
-                    updateNotifications();
+                    showReminderPopup(event); // UI popup must run on FX Application Thread
+                    updateNotifications(); // Refresh sidebar notifications after showing
                 });
             }
         }
@@ -321,10 +366,10 @@ public class MainController {
         LocalDateTime now = LocalDateTime.now();
         shownReminders.removeIf(eventId -> {
             Event e = calendarService.getEventById(eventId);
-            return e == null || e.getStartDateTime().isBefore(now);
+            return e == null || e.getStartDateTime().isBefore(now); // Drop reminders for deleted/past events
         });
         
-        javafx.application.Platform.runLater(() -> updateNotifications());
+        javafx.application.Platform.runLater(() -> updateNotifications()); // Keep sidebar in sync
     }
     
     private void showReminderPopup(Event event) {
@@ -362,10 +407,10 @@ public class MainController {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/fop/calendar/eventform.fxml"));
             Parent root = loader.load();
             EventFormController controller = loader.getController();
-            controller.setCalendarService(calendarService);
-            controller.setMainController(this);
-            if (preSelectedDate != null) controller.setSelectedDate(preSelectedDate);
-            controller.setEvent(event);
+            controller.setCalendarService(calendarService); // Allow form to save/update events
+            controller.setMainController(this); // Let form trigger refresh after save
+            if (preSelectedDate != null) controller.setSelectedDate(preSelectedDate); // Pre-fill date chooser
+            controller.setEvent(event); // Null=create, non-null=edit existing event
             
             Stage stage = new Stage();
             stage.setTitle(event == null ? "Create Event" : "Edit Event");
@@ -375,7 +420,7 @@ public class MainController {
             showAlert(Alert.AlertType.ERROR, "Error", "Failed to open event form", "An error occurred: " + e.getMessage());
         }
     }
-
+// data search dialog methods
     private void openDateSearchDialog() {
         if (calendarService == null) return;
         Dialog<LocalDate> dialog = new Dialog<>();
@@ -392,8 +437,8 @@ public class MainController {
         
         DatePicker hiddenDatePicker = new DatePicker();
         hiddenDatePicker.setValue(LocalDate.now());
-        hiddenDatePicker.setVisible(false);
-        hiddenDatePicker.setManaged(false);
+        hiddenDatePicker.setVisible(false); // Keep DatePicker off-screen (we only want its popup)
+        hiddenDatePicker.setManaged(false); // Don't let layout reserve space for it
         hiddenDatePicker.getStyleClass().add("dialog-date-picker");
         hiddenDatePicker.valueProperty().addListener((obs, oldDate, newDate) -> {
             if (newDate != null) {
@@ -408,9 +453,9 @@ public class MainController {
         calendarButton.setOnAction(e -> {
             // Add the hidden date picker to the dialog pane so it can show its popup
             if (hiddenDatePicker.getParent() == null) {
-                dialog.getDialogPane().getChildren().add(hiddenDatePicker);
+                dialog.getDialogPane().getChildren().add(hiddenDatePicker); // Attach once so popup has a scene
             }
-            hiddenDatePicker.show();
+            hiddenDatePicker.show(); // Open the calendar popup
         });
         
         dateContainer.getChildren().addAll(dateField, calendarButton);
@@ -430,7 +475,7 @@ public class MainController {
                     if (dateText.isEmpty()) {
                         dateText = LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("M/d/yyyy"));
                     }
-                    return LocalDate.parse(dateText, java.time.format.DateTimeFormatter.ofPattern("M/d/yyyy"));
+                    return LocalDate.parse(dateText, java.time.format.DateTimeFormatter.ofPattern("M/d/yyyy")); // Convert text to LocalDate
                 } catch (Exception e) {
                     showAlert(Alert.AlertType.ERROR, "Invalid Date", "Please enter a valid date (MM/DD/YYYY)", "");
                     return null;
@@ -442,7 +487,7 @@ public class MainController {
     }
     
     private void showDateSearchResults(LocalDate date) {
-        List<Event> events = calendarService.searchByDate(date);
+        List<Event> events = calendarService.searchByDate(date);// executes the data search
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
         alert.setTitle("Events on " + date.toString());
         alert.setHeaderText("Found " + events.size() + " event(s) on " + date.toString());
@@ -502,8 +547,8 @@ public class MainController {
         startDateField.getStyleClass().add("dialog-date-field");
         DatePicker hiddenStartDatePicker = new DatePicker();
         hiddenStartDatePicker.setValue(LocalDate.now());
-        hiddenStartDatePicker.setVisible(false);
-        hiddenStartDatePicker.setManaged(false);
+        hiddenStartDatePicker.setVisible(false); // Hidden (popup only)
+        hiddenStartDatePicker.setManaged(false); // No layout space
         hiddenStartDatePicker.getStyleClass().add("dialog-date-picker");
         hiddenStartDatePicker.valueProperty().addListener((obs, oldDate, newDate) -> {
             if (newDate != null) {
@@ -517,7 +562,7 @@ public class MainController {
         startCalendarButton.setTooltip(new Tooltip("Open calendar picker"));
         startCalendarButton.setOnAction(e -> {
             if (hiddenStartDatePicker.getParent() == null) {
-                dialog.getDialogPane().getChildren().add(hiddenStartDatePicker);
+                dialog.getDialogPane().getChildren().add(hiddenStartDatePicker); // Attach once so popup can show
             }
             hiddenStartDatePicker.show();
         });
@@ -533,8 +578,8 @@ public class MainController {
         endDateField.getStyleClass().add("dialog-date-field");
         DatePicker hiddenEndDatePicker = new DatePicker();
         hiddenEndDatePicker.setValue(LocalDate.now().plusDays(7));
-        hiddenEndDatePicker.setVisible(false);
-        hiddenEndDatePicker.setManaged(false);
+        hiddenEndDatePicker.setVisible(false); // Hidden (popup only)
+        hiddenEndDatePicker.setManaged(false); // No layout space
         hiddenEndDatePicker.getStyleClass().add("dialog-date-picker");
         hiddenEndDatePicker.valueProperty().addListener((obs, oldDate, newDate) -> {
             if (newDate != null) {
@@ -548,7 +593,7 @@ public class MainController {
         endCalendarButton.setTooltip(new Tooltip("Open calendar picker"));
         endCalendarButton.setOnAction(e -> {
             if (hiddenEndDatePicker.getParent() == null) {
-                dialog.getDialogPane().getChildren().add(hiddenEndDatePicker);
+                dialog.getDialogPane().getChildren().add(hiddenEndDatePicker); // Attach once so popup can show
             }
             hiddenEndDatePicker.show();
         });
@@ -575,7 +620,7 @@ public class MainController {
                     LocalDate endDate = LocalDate.parse(endText, java.time.format.DateTimeFormatter.ofPattern("M/d/yyyy"));
                     
                     if (!startDate.isAfter(endDate)) {
-                        return new javafx.util.Pair<>(startDate, endDate);
+                        return new javafx.util.Pair<>(startDate, endDate); // Valid range: start <= end
                     } else {
                         showAlert(Alert.AlertType.ERROR, "Invalid Date Range", "Please select a valid date range.",
                             "Start date must be before or equal to end date.");
@@ -667,7 +712,7 @@ public class MainController {
                     showAlert(Alert.AlertType.WARNING, "Empty Keyword", "Please enter a keyword to search.", "");
                     return null;
                 }
-                return keyword;
+                return keyword; // Return the keyword for the caller to search
             }
             return null;
         });
@@ -739,14 +784,14 @@ public class MainController {
         cardsContainer.setAlignment(Pos.CENTER);
         
         // Total Events Card (centered, red glowing border)
-        StackPane totalEventsCard = createStatCard("Total Events", String.valueOf(calendarService.getTotalEvents()), "#FF4444");
+        StackPane totalEventsCard = createStatCard("Total Events", String.valueOf(calendarService.getTotalEvents()), "#FF4444"); // Top-level count
         cardsContainer.getChildren().add(totalEventsCard);
         
         // Upcoming and Past Events Cards (side by side)
         HBox bottomCards = new HBox(15);
         bottomCards.setAlignment(Pos.CENTER);
-        StackPane upcomingCard = createStatCard("Upcoming Events", String.valueOf(calendarService.getUpcomingEventsCount()), "#FFC107");
-        StackPane pastCard = createStatCard("Past Events", String.valueOf(calendarService.getPastEventsCount()), "#FFC107");
+        StackPane upcomingCard = createStatCard("Upcoming Events", String.valueOf(calendarService.getUpcomingEventsCount()), "#FFC107"); // Future events
+        StackPane pastCard = createStatCard("Past Events", String.valueOf(calendarService.getPastEventsCount()), "#FFC107"); // Already ended
         bottomCards.getChildren().addAll(upcomingCard, pastCard);
         cardsContainer.getChildren().add(bottomCards);
         
@@ -880,9 +925,9 @@ public class MainController {
 
     private void handleLogout() {
         if (reminderTimeline != null) {
-            reminderTimeline.stop();
+            reminderTimeline.stop(); // Stop reminder polling when leaving the screen
         }
-        shownReminders.clear();
+        shownReminders.clear(); // Clear reminder state so next login starts clean
 
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
         confirm.setTitle("Logout");
@@ -905,6 +950,7 @@ public class MainController {
     public void refreshCalendar() {
         updateCalendarView();
         updateUpcomingEvents();
+        updateNotifications();
     }
     
     private void updateNotifications() {
@@ -912,7 +958,7 @@ public class MainController {
         
         notificationsContainer.getChildren().clear();
         
-        List<Event> dueReminders = calendarService.checkIndividualReminders();
+        List<Event> dueReminders = calendarService.checkIndividualReminders(); // Reminders that should trigger "now"
         List<Event> upcomingSoon = calendarService.getUpcomingEvents(24); // Events in next 24 hours
         
         if (dueReminders.isEmpty() && upcomingSoon.isEmpty()) {
@@ -948,7 +994,7 @@ public class MainController {
             notificationBox.setCursor(Cursor.HAND);
             notificationBox.setOnMouseClicked(e -> {
                 if (e.getClickCount() == 1) {
-                    openEventForm(event);
+                    openEventForm(event); // Open event for quick viewing/editing
                 }
             });
             
@@ -986,7 +1032,7 @@ public class MainController {
             notificationBox.setCursor(Cursor.HAND);
             notificationBox.setOnMouseClicked(e -> {
                 if (e.getClickCount() == 1) {
-                    openEventForm(event);
+                    openEventForm(event); // Open event for quick viewing/editing
                 }
             });
             
@@ -1001,7 +1047,7 @@ public class MainController {
         
         LocalDate today = LocalDate.now();
         LocalDate sevenDaysLater = today.plusDays(7);
-        List<Event> upcomingEvents = calendarService.searchByDateRange(today, sevenDaysLater);
+        List<Event> upcomingEvents = calendarService.searchByDateRange(today, sevenDaysLater); // Pull events within the next week
         
         List<Event> futureEvents = upcomingEvents.stream()
             .filter(e -> e.getStartDateTime().isAfter(LocalDateTime.now()))
@@ -1031,7 +1077,7 @@ public class MainController {
                 // Add click handler to open event form for editing
                 eventBox.setOnMouseClicked(e -> {
                     if (e.getClickCount() == 1) {
-                        openEventForm(event);
+                        openEventForm(event); // Click upcoming event to edit/view
                     }
                 });
                 
